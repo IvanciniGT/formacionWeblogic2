@@ -9,7 +9,9 @@ import java.io.PrintWriter;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryUsage;
 
-@WebServlet(urlPatterns = {"", "/index"})
+// La portada es /index y entra como fichero de bienvenida (web.xml): con el patron "" WebLogic servia
+// /curso pero daba 404 en /curso/, y desde /curso los enlaces relativos del menu apuntaban fuera de la aplicacion.
+@WebServlet("/index")
 public class Inicio extends HttpServlet {
 
     @Override
