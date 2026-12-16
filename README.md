@@ -73,23 +73,23 @@ Lo demás —nombres, clústeres, recursos— lo decides tú.
 
 ### Tu usuario
 
-| Usuario     | Alumno |
-|-------------|--------|
-| `alumno01`  |        |
-| `alumno02`  |        |
-| `alumno03`  |        |
-| `alumno04`  |        |
-| `alumno05`  |        |
-| `alumno06`  |        |
-| `alumno07`  |        |
-| `alumno08`  |        |
-| `alumno09`  |        |
-| `alumno10`  |        |
-| `alumno11`  |        |
-| `alumno12`  |        |
-| `alumno13`  |        |
-| `alumno14`  |        |
-| `alumno15`  |        |
+| Usuario | Alumno | Tu terminal |
+|---|---|---|
+| `alumno01` | María Rosa C. | https://weblogic-alumno01.ivanosuna.com/terminal/0/ |
+| `alumno02` | María Amparo L. | https://weblogic-alumno02.ivanosuna.com/terminal/0/ |
+| `alumno03` | Belén C. | https://weblogic-alumno03.ivanosuna.com/terminal/0/ |
+| `alumno04` | María S. | https://weblogic-alumno04.ivanosuna.com/terminal/0/ |
+| `alumno05` | Sergio S. | https://weblogic-alumno05.ivanosuna.com/terminal/0/ |
+| `alumno06` | Daniel G. | https://weblogic-alumno06.ivanosuna.com/terminal/0/ |
+| `alumno07` | Saira M. | https://weblogic-alumno07.ivanosuna.com/terminal/0/ |
+| `alumno08` | Andrés Miguel H. | https://weblogic-alumno08.ivanosuna.com/terminal/0/ |
+| `alumno09` | Erik M. | https://weblogic-alumno09.ivanosuna.com/terminal/0/ |
+| `alumno10` | Carles M. | https://weblogic-alumno10.ivanosuna.com/terminal/0/ |
+| `alumno11` | Pablo V. | https://weblogic-alumno11.ivanosuna.com/terminal/0/ |
+| `alumno12` | Javier C. | https://weblogic-alumno12.ivanosuna.com/terminal/0/ |
+| `alumno13` | Omar E. | https://weblogic-alumno13.ivanosuna.com/terminal/0/ |
+| `alumno14` | Giannino C. | https://weblogic-alumno14.ivanosuna.com/terminal/0/ |
+| `alumno15` | Daniel P. | https://weblogic-alumno15.ivanosuna.com/terminal/0/ |
 
 ### Cosas que conviene saber del terminal
 
