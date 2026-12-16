@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<weblogic-web-app xmlns="http://xmlns.oracle.com/weblogic/weblogic-web-app">
+  <!-- Fijo aquí y no por el nombre del WAR: la ruta /visitas es la que publica el ingress del laboratorio. -->
+  <context-root>/visitas</context-root>
+</weblogic-web-app>

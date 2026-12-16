@@ -1,0 +1,19 @@
+<%@ page import="java.sql.*, javax.naming.InitialContext, javax.sql.DataSource" %>
+<%!
+    // El nombre JNDI es el contrato entre desarrollo y administración: la
+    // aplicación solo sabe esto, y el administrador decide qué hay detrás.
+    static final String JNDI = "jdbc/cursoDS";
+
+    static DataSource origenDeDatos() throws Exception {
+        return (DataSource) new InitialContext().lookup(JNDI);
+    }
+
+    // Para no pintar tal cual lo que escribe el usuario.
+    static String limpio(String texto) {
+        if (texto == null) return "";
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+%>
+<%
+    String servidor = System.getProperty("weblogic.Name", "?");
+%>

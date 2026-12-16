@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>es.ivanosuna.curso</groupId>
+  <artifactId>visitas</artifactId>
+  <version>1.0</version>
+  <packaging>war</packaging>
+  <name>Visitas: la aplicación del laboratorio de JDBC</name>
+
+  <!--
+    No hay dependencias a propósito: son dos JSP, y lo que usan para llegar a
+    la base de datos (javax.naming, javax.sql, java.sql) viene en el JDK.
+    El driver tampoco va dentro: lo pone el servidor, que es de lo que trata
+    el laboratorio.
+  -->
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <build>
+    <finalName>visitas</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-war-plugin</artifactId>
+        <version>3.4.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
