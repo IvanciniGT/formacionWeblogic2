@@ -154,3 +154,15 @@ para cada bloque del curso:
 
 Los nombres JNDI y los grupos no son casualidad: son los que tendrás que crear
 tú como administrador para que las páginas funcionen.
+
+
+https://weblogic-alumno01.ivanosuna.com/terminal/0/       SSH web para el entorno 0 (Contenedor maquina 0)
+https://weblogic-alumno01.ivanosuna.com/terminal/1/       SSH web para el entorno 1 (Contenedor maquina 1)
+https://weblogic-alumno01.ivanosuna.com/rconsole/         Donde tendremos la consola de administración de Weblogic (hay que instalarla)
+https://weblogic-alumno01.ivanosuna.com/visitas/          Una app que desplegaremos con BBDD
+https://weblogic-alumno01.ivanosuna.com/curso/            Otra app con ha y trucos sucios (ERRORES para monitorizar)
+
+https://weblogic-formador.ivanosuna.com/terminal/0/
+
+
+git --version

@@ -1,0 +1,61 @@
+domainInfo:
+  AdminUserName: 'alumno-01'
+  AdminPassword: '33'
+  ServerStartMode: dev
+
+topology:
+  Name: curso
+  AdminServerName: AdminServer
+  Cluster:
+    cluster1:
+      ClusterMessagingMode: unicast
+  Server:
+    AdminServer:
+      ListenAddress: maquina-0.maquinas
+      ListenPort: 7001
+    servidor1:
+      ListenAddress: maquina-0.maquinas
+      ListenPort: 8001
+      Cluster: cluster1
+      Machine: maquina-0
+    servidor2:
+      ListenAddress: maquina-1.maquinas
+      ListenPort: 8001
+      Cluster: cluster1
+      Machine: maquina-1
+  UnixMachine:
+    maquina-0:
+      NodeManager:
+        ListenAddress: maquina-0.maquinas
+        ListenPort: 5556
+        NMType: Plain
+    maquina-1:
+      NodeManager:
+        ListenAddress: maquina-1.maquinas
+        ListenPort: 5556
+        NMType: Plain
+
+resources:
+  JDBCSystemResource:
+    cursoDS:
+      Target: cluster1
+      JdbcResource:
+        JDBCDataSourceParams:
+          JNDIName: jdbc/cursoDS
+        JDBCDriverParams:
+          DriverName: org.postgresql.Driver
+          URL: jdbc:postgresql://bd:5432/curso
+          PasswordEncrypted: '33'
+          Properties:
+            user:
+              Value: curso
+        JDBCConnectionPoolParams:
+          MinCapacity: 2
+          MaxCapacity: 5
+          
+
+appDeployments:
+  Application:
+    visitas:
+      SourcePath: wlsdeploy/applications/visitas.war
+      Target: cluster1

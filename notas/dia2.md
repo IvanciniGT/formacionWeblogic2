@@ -530,6 +530,9 @@ DECLARATIVO = CAMBIO EN LA CONFIGURACION DEL DOMINIO        WDT
 > Reinicia el servidor gestionado número 4.
 IMPERATIVO = OPERACION SOBRE EL DOMINIO                     WLST
 
+
+En un lenguaje DECLARATIVO, llevamos asociada de antemano la IDEMPOTENCIA
+IDEMPOTENCIA: Cuando un programa al ejecutarse sucesivas veces, no cambia el estado del sistema más allá de la primera ejecución.   
 ---
 
 # Qué encontramos en una instalación de Weblogic... a nivel de filesystem
