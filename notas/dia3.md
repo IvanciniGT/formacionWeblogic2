@@ -296,6 +296,10 @@ Uso de unwrap	        0x400	1024
 Fuga en transacción local	0x800	2048
 Todos	                0xFFF	4095
 
+OJO: En la consola (campo "Tipo de Perfil", pestaña Diagnóstico del origen de datos) el valor se escribe en HEXADECIMAL: 0x10 para la fuga de conexiones.
+En el fichero XML del origen de datos queda guardado en DECIMAL: <profile-type>16</profile-type>
+Se pueden sumar varios: 0x38 = espera de reserva + fuga de conexiones + fallo de reserva.
+
 
 "Con referencia de" -> "Referenced BY"
 
