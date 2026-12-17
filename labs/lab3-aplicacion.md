@@ -73,19 +73,31 @@ cp $D/config/config.xml ~/lab/config-antes-app.xml
 ls $D/servers/servidor1
 ```
 
-En la consola: **Editar Árbol** → Despliegues → Despliegues de aplicaciones
-→ **Nuevo**.
+En la consola: **Editar Árbol** → Despliegues → **Despliegues de
+aplicación** → **Nuevo**.
 
-| Campo | Valor |
-|---|---|
-| Nombre | `visitas` |
-| Destinos | `cluster1` |
-| Origen | `/u01/oracle/user_projects/apps/visitas.war` (el fichero ya está en el servidor) |
+![La lista de despliegues, con el botón Nuevo](img/lab3-01-despliegues.png)
 
-La consola también deja **subir** el fichero desde tu equipo. Hoy usamos la
-ruta en el servidor para ver bien dónde acaba cada cosa.
+Rellena el formulario **en este orden**, porque dos campos vienen con un
+valor que no nos sirve:
 
-Crea, y **confirma en el carrito**.
+| Campo | Valor | Ojo |
+|---|---|---|
+| Nombre | `visitas` | |
+| Destinos | Marca `cluster1` en «Disponibles» y pásalo a «Seleccionados» con la flecha `>` | |
+| **Cargar** | **Apágalo** | Viene encendido, que significa «subir el fichero desde mi equipo». Al apagarlo, el campo de abajo cambia y deja escribir una ruta del servidor. |
+| Ruta de Acceso de Origen | `/u01/oracle/user_projects/apps/visitas.war` | Sólo aparece con «Cargar» apagado. |
+| **Durante el despliegue** | **Iniciar aplicación** | Viene en «No iniciar aplicación»: si lo dejas así, se despliega pero no responde. |
+
+El resto, como está.
+
+![El formulario relleno](img/lab3-02-formulario.png)
+
+Pulsa **Crear**. El despliegue aparece en el árbol, pero todavía es un
+cambio pendiente: el carrito de arriba a la derecha se ha llenado. Ábrelo y
+elige **Confirmar Cambios**.
+
+![El carrito, con Confirmar Cambios](img/lab3-04-carrito.png)
 
 Abre en el navegador:
 
@@ -94,6 +106,10 @@ https://weblogic-alumnoNN.ivanosuna.com/visitas/
 ```
 
 Firma un par de veces. Abre también `estado.jsp`.
+
+![La aplicación, con dos firmas](img/lab3-05-visitas.png)
+
+![La página de estado: qué hay detrás del nombre JNDI](img/lab3-06-estado.png)
 
 > Si alguna petición tarda o falla la primera vez, es normal: la primera
 > visita a cada JSP **la compila**. Lo vemos en el punto 4.
@@ -167,11 +183,18 @@ servidor con una escritura a disco por petición. Con poco tráfico, pueden
 pasar horas hasta que se llena el primer bloque.
 
 En un servidor con carga eso da igual. Para diagnosticar, estorba. Cámbialo:
-en Editar Árbol → Entorno → Servidores → `servidor1`, busca en la
-configuración del log de acceso HTTP el **tamaño del búfer** (*Buffer Size
-KB*), ponlo a `0` y confirma en el carrito.
 
-Recarga la aplicación un par de veces y vuelve a mirar:
+1. **Editar Árbol** → Entorno → Servidores → `servidor1`.
+2. Pestaña **Registro**, y dentro la subpestaña **HTTP**.
+3. Marca la casilla **Mostar Campos Avanzados** (arriba a la derecha; sí,
+   está escrito así). Aparecen más campos al final.
+4. **Buffer de Archivo Log**: cambia `8` por `0`.
+5. **Guardar**, y en el carrito, **Confirmar Cambios**.
+
+![El búfer del log de acceso, entre los campos avanzados](img/lab3-08-buffer.png)
+
+Vuelve a mirar. No hace falta ni recargar: al confirmar, el servidor ha
+volcado lo que tenía retenido.
 
 ```bash
 tail -15 $D/servers/servidor1/logs/access.log
@@ -195,7 +218,7 @@ grep -n -B1 -A3 '<web-server-log>' $D/config/config.xml
 La aplicación escribe una línea cada vez que alguien firma:
 
 ```bash
-grep 'Visita registrada' $D/servers/servidor1/logs/servidor1.log | cut -c1-12,60-150,330-460
+grep 'Visita registrada' $D/servers/servidor1/logs/servidor1.log | sed -E 's/<\[ACTIVE\][^>]*> <<[^>]*>> <[^>]*> <[^>]*> <[^>]*> <\[[^>]*> //' | cut -c1-200
 ```
 
 Mira el **subsistema** de esas líneas: `<ServletContext-/visitas>`. Es como
@@ -228,8 +251,10 @@ aquí.
 
 ### 4.5 Los logs en la consola
 
-Lo mismo, sin terminal: en **Supervisar árbol**, dentro de Diagnóstico,
-están los logs de cada servidor. Abre el de `servidor1` y busca `visitas`.
+Lo mismo, sin terminal: **Supervisar árbol** → Diagnóstico → **Logs y
+archivos**. Ahí están `ServerLog` (el log de cada servidor), `DomainLog`,
+`HTTPAccessLog` y `DataSourceLog`. Abre `ServerLog`, elige `servidor1` y
+busca `visitas`.
 
 Para un vistazo rápido, la consola vale. Para buscar de verdad, el fichero.
 
@@ -237,23 +262,29 @@ Para un vistazo rápido, la consola vale. Para buscar de verdad, el fichero.
 
 ## 5. Cambiar cómo se escriben los logs
 
-En Editar Árbol → Entorno → Servidores → `servidor1` → pestaña de
-**Logging**. Mira lo que hay por defecto:
+En **Editar Árbol** → Entorno → Servidores → `servidor1` → pestaña
+**Registro**, subpestaña **General**. Mira lo que hay por defecto:
 
-| Parámetro | Por defecto | Qué es |
+| Campo | Por defecto | Qué es |
 |---|---|---|
-| Tipo de rotación | Por tamaño | Cuándo se cierra un fichero y se abre otro. |
-| Tamaño de rotación | 500 KB | A partir de cuánto rota. |
-| Limitar número de ficheros | sí | Si se borran los antiguos. |
-| Ficheros que se conservan | 7 | Cuántos se guardan. |
-| Severidad mínima del fichero de log | Trace | Lo que esté por debajo no se escribe. Con `Trace` se escribe todo. |
-| Severidad mínima de la salida estándar | Notice | Lo que va a `servidor1.out`. |
+| Nombre de archivo log | `logs/servidor1.log` | Relativo a la carpeta del servidor. |
+| Tipo de rotación | por tamaño | Cuándo se cierra un fichero y se abre otro. |
+| Tamaño de Archivo de Rotación | 500 (KB) | A partir de cuánto rota. |
+| Limitar Número de Archivos Retenidos | sí | Si se borran los antiguos. |
+| Archivos que Retener | 7 | Cuántos se guardan. |
+| Rotar Archivo Log al Iniciar | sí | Cada arranque empieza fichero nuevo. |
+
+Las severidades están en otra subpestaña, **Propiedades de gravedad**: por
+defecto al fichero va todo (`Trace`) y a la salida estándar, de `Notice` en
+adelante.
 
 Con 500 KB y 7 ficheros, un servidor con actividad conserva **pocas horas**
 de log. Es de lo primero que se cambia en un servidor real.
 
-Cambia la rotación a **por tiempo**, cada 24 horas a las `00:00`, conservando
-7 ficheros. Confirma en el carrito.
+Cambia **Tipo de rotación** a **por tiempo**. Se activan dos campos que
+estaban en gris: **Hora de Inicio de Rotación** (`00:00`) e **Intervalo de
+rotación** (`24` horas). Déjalos así, con 7 archivos que retener.
+**Guardar**, y **Confirmar Cambios** en el carrito.
 
 Comprueba dónde ha quedado:
 
@@ -273,8 +304,15 @@ gestionado, sin reiniciar nada.
 
 ## 6. Romperlo a propósito: la base de datos deja de estar
 
-En **Supervisar árbol** → Servicios → Orígenes de datos → `cursoDS` →
-`servidor1` → **Suspender**.
+1. **Supervisar árbol** → Servicios → Orígenes de datos → **MBeans de tiempo
+   de ejecución de origen de datos de JDBC** → `cursoDS`.
+2. Sale una fila por servidor. Marca la casilla de `servidor1`: se activan
+   los botones de arriba.
+3. **Suspender** → **Correctamente**.
+
+La columna Estado pasa de `Running` a `Suspended`.
+
+![El origen de datos, suspendido en servidor1](img/lab3-10-suspendido.png)
 
 Recarga `https://weblogic-alumnoNN.ivanosuna.com/visitas/`.
 
@@ -299,24 +337,39 @@ grep -c 'No se puede usar el origen de datos' $D/servers/AdminServer/logs/curso.
 Fíjate en una cosa: has hecho una **operación**, no un cambio de
 configuración. No ha pasado por el carrito y `config.xml` no ha cambiado.
 
-Reanuda el origen de datos (**Reanudar**) y recarga la página.
+Marca otra vez la casilla de `servidor1`, pulsa **Reanudar** y recarga la
+página de la aplicación.
+
+En esa misma barra están el resto de operaciones del pool: **Restablecer**
+(el `reset` del laboratorio 2), **Reducir**, **Borrar caché** de sentencias,
+y la pestaña **Probar**.
 
 ---
 
 ## 7. El ciclo de vida de un despliegue
 
-En Supervisar árbol → Despliegues → `visitas`, prueba en este
-orden y recarga la página después de cada uno:
+En **Supervisar árbol** → Despliegues → **Gestión de la Aplicación**, marca
+la casilla de `visitas`. Prueba en este orden y recarga la página de la
+aplicación después de cada uno:
 
-| Acción | Qué pasa |
-|---|---|
-| **Detener** | La aplicación deja de responder (404), pero sigue desplegada. |
-| **Iniciar** | Vuelve. |
-| **Volver a desplegar** | Recarga el WAR desde `<source-path>`. Es lo que se hace al entregar una versión nueva. |
+| Botón | Opción del menú | Qué pasa |
+|---|---|---|
+| **Parar** | Forzar Parada Ahora | Estado `Preparado`. La aplicación responde **404**, pero sigue desplegada: el WAR sigue en `stage` y en el `config.xml`. |
+| **Iniciar** | Sirviendo todas las solicitudes | Estado `Activo`. Vuelve. |
+| **Actualizar/Volver a desplegar** | | Recarga el WAR desde `<source-path>`. Es lo que se hace al entregar una versión nueva. |
 
-Y para quitarla del todo, en **Editar Árbol** → Despliegues →
-`visitas` → Suprimir, y confirmar. No lo hagas hoy: la usaremos mañana con el
-clúster entero.
+![Las operaciones sobre un despliegue](img/lab3-12-iniciar.png)
+
+Los tres estados que verás en esa columna: `Activo` (atiende peticiones),
+`Preparado` (cargado pero sin atender) y `No preparado`.
+
+Fíjate en que estás en el **árbol de supervisión**, no en el de edición:
+parar e iniciar son operaciones, no cambios de configuración, y no pasan por
+el carrito.
+
+Para quitarla del todo sí hay que ir a **Editar Árbol** → Despliegues →
+Despliegues de aplicación, marcar `visitas`, pulsar **Delete** y confirmar
+en el carrito. No lo hagas hoy: la usaremos con el clúster entero.
 
 ---
 

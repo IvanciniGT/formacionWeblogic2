@@ -63,6 +63,18 @@ Míralo por dentro. Un `.jar` es un ZIP:
 unzip -l /tmp/plantilla/curso-gestionado.jar | head -80
 ```
 
+Son unos 75 ficheros. Entre ellos:
+
+```
+     7860  bin/startWebLogic.sh
+  1223422  lib/postgresql-42.7.15.jar
+      134  nm_password.properties
+     5973  _apps_/visitas.war
+       80  SerializedSystemIni.dat
+     6775  config/config.xml
+     1222  config/jdbc/cursoDS-8091-jdbc.xml
+```
+
 Busca en la lista y contesta:
 
 | ¿Está…? | Por qué importa |
@@ -104,6 +116,13 @@ curl -fsSO http://maquina-0.maquinas:9000/curso-gestionado.jar
 ls -l
 ```
 
+En el terminal de `maquina-0` verás pasar la descarga:
+
+```
+Serving /tmp/plantilla and subdirectories on 0.0.0.0 (all interfaces) port 9000
+10.10.189.186 - - [17/Dec/2026:06:21:45 +0000] "GET /curso-gestionado.jar HTTP/1.1" 200 -
+```
+
 Vuelve a `maquina-0`, **para el servidor web** con `Ctrl+C`, y comprueba que
 el fichero ha llegado entero comparando la suma en las dos máquinas:
 
@@ -129,6 +148,16 @@ $ORACLE_HOME/oracle_common/common/bin/unpack.sh \
 export D=/u01/oracle/user_projects/domains/curso
 echo 'export D=/u01/oracle/user_projects/domains/curso' >> ~/.bashrc
 ls -l $D
+```
+
+`unpack` termina así:
+
+```
+<< write Domain to "/u01/oracle/user_projects/domains/curso"
+..................................................
+>>  succeed: write Domain to "/u01/oracle/user_projects/domains/curso"
+<< close template
+>>  succeed: close template
 ```
 
 La misma ruta que en `maquina-0`. No es obligatorio, pero es lo que espera
@@ -221,15 +250,26 @@ Compruébalo desde el otro lado, que es desde donde importa:
 timeout 5 bash -c '</dev/tcp/maquina-1.maquinas/5556' && echo "el Node Manager de maquina-1 escucha"
 ```
 
-En la consola, en **Supervisar árbol**, dentro de Entorno, busca la máquina
-`maquina-1` y el estado de su Node Manager: tiene que aparecer accesible.
+Si responde, el AdminServer ya puede pedirle que arranque servidores.
 
 ---
 
 ## 6. Arrancar `servidor2`
 
-En la consola: **Supervisar árbol → Entorno → Servidores**, marca
-`servidor2` y arráncalo, igual que hiciste con `servidor1`.
+En la consola: **Supervisar árbol** → Entorno → **Servidores**.
+
+`servidor2` aparece como «Inaccesible»: el AdminServer no ha podido hablar
+con él, porque no existe ningún proceso. Marca su casilla y pulsa
+**Iniciar**.
+
+![servidor2, antes de arrancarlo](img/lab4-01-servidores.png)
+
+La consola contesta «Se ha creado una tarea para iniciar servidor2». La
+tabla no se actualiza sola: usa el botón de **recargar** (la flecha circular,
+arriba a la derecha de la tabla) hasta que el estado sea «En ejecución» y la
+columna Máquina Actual diga `maquina-1`. Tarda medio minuto.
+
+![Los tres servidores en ejecución](img/lab4-02-arrancado.png)
 
 Síguelo desde `maquina-1` mientras arranca:
 
@@ -302,8 +342,7 @@ curl -s -u "weblogic:$TTYD_CLAVE" \
   "http://maquina-0.maquinas:7001/management/weblogic/latest/domainRuntime/serverRuntimes/servidor1/clusterRuntime?links=none&fields=aliveServerCount,serverNames"
 ```
 
-En la consola, en **Supervisar árbol**, dentro de Entorno, el clúster
-`cluster1` muestra los mismos dos miembros vivos.
+En la consola está en **Supervisar árbol** → Entorno → **Clusters**.
 
 ### 7.2 Quién atiende
 
@@ -317,6 +356,13 @@ Lo mismo desde el terminal, veinte peticiones seguidas:
 # en maquina-0
 for i in $(seq 1 20); do curl -s http://aplicacion:8001/visitas/estado.jsp | grep -o 'servidor[12]' | head -1; done | sort | uniq -c
 ```
+
+```
+      7 servidor1
+     13 servidor2
+```
+
+No sale mitad y mitad exacto, ni tiene por qué.
 
 `aplicacion` es el balanceador que hay delante de los dos servidores. No es
 WebLogic quien reparte: WebLogic sólo ofrece dos servidores que responden
@@ -346,10 +392,25 @@ Lanza peticiones justo después:
 for i in $(seq 1 10); do curl -s -o /dev/null -w '%{http_code} ' --max-time 5 http://aplicacion:8001/visitas/; done; echo
 ```
 
-Casi todas dan `200`: las atiende `servidor2`. Alguna puede dar `000` (sin
-respuesta): es la que el balanceador mandó a `servidor1` antes de enterarse
-de que había muerto. Los datos siguen ahí porque viven en la base de datos,
-no en el servidor.
+Salen mezclados `200` y `000` (sin respuesta). En la prueba de este
+laboratorio:
+
+```
+000 200 000 000 000 000 000 200 000 000
+```
+
+Los `200` son de `servidor2`: el clúster sigue dando servicio y los datos
+están, porque viven en la base de datos. Los `000` son peticiones que el
+balanceador ha seguido mandando a `servidor1`, que ya no escucha.
+
+Ése es el punto: **WebLogic ha hecho su parte y el balanceador no**. El que
+tenemos delante es el más simple posible, reparte a ciegas entre las dos
+máquinas y no comprueba si el servidor responde. Uno de verdad (Oracle HTTP
+Server con el plugin de WebLogic, o cualquiera con comprobación de salud)
+deja de enviar tráfico al servidor caído en cuanto falla la primera
+petición.
+
+Repite el bucle pasados veinte segundos: todo `200` otra vez.
 
 Y ahora mira el Node Manager de `maquina-0`:
 

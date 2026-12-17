@@ -73,21 +73,26 @@ Anota por dónde va el log, para ver después sólo lo nuevo:
 N=$(grep -c "" $D/servers/servidor1/logs/servidor1.log); echo $N
 ```
 
-En la consola: **Editar Árbol** → Despliegues → Despliegues de aplicaciones
-→ **Nuevo**.
+En la consola: **Editar Árbol** → Despliegues → **Despliegues de
+aplicación** → **Nuevo**. El mismo formulario del laboratorio 3:
 
 | Campo | Valor |
 |---|---|
 | Nombre | `curso` |
-| Destinos | `cluster1` |
-| Origen | `/u01/oracle/user_projects/apps/curso-javax.war` |
+| Destinos | `cluster1`, pasado a «Seleccionados» |
+| Cargar | **Apagado** |
+| Ruta de Acceso de Origen | `/u01/oracle/user_projects/apps/curso-javax.war` |
+| Durante el despliegue | **Iniciar aplicación** |
 
-Crea y confirma en el carrito.
+**Crear**, y en el carrito, **Confirmar Cambios**.
 
 **No da ningún error.** Compruébalo por los tres sitios:
 
-1. La consola: el despliegue aparece, y en **Supervisar árbol → Despliegues**
-   su estado es activo.
+1. La consola: en **Supervisar árbol** → Despliegues → **Gestión de la
+   Aplicación**, `curso` está en estado **Activo**, igual que `visitas`.
+
+   ![curso, activo como las demás](img/lab5-01-activo.png)
+
 2. El log del servidor:
 
 ```bash
@@ -110,6 +115,8 @@ Abre en el navegador:
 ```
 https://weblogic-alumnoNN.ivanosuna.com/curso/
 ```
+
+![La aplicación «activa», vista por el usuario](img/lab5-02-404.png)
 
 **404.** Prueba todas sus páginas desde el terminal:
 
@@ -145,8 +152,8 @@ Sólo dos: `JspServlet` y `_WL_FileServlet`. Son los que WebLogic pone por su
 cuenta a cualquier aplicación web. **De los ocho servlets de la aplicación,
 ninguno.**
 
-En la consola: **Supervisar árbol → Despliegues → Tiempos de ejecución de
-aplicación → curso**, y dentro sus componentes y servlets. ⚠
+En la consola se llega por **Supervisar árbol** → Despliegues → **Datos de
+tiempo de ejecución de aplicación** → `curso`.
 
 ### 4.2 ¿Por qué no los ha visto?
 
@@ -247,13 +254,16 @@ porque su estado sea «activo».
 
 ## 7. Retirarla
 
-En la consola: **Editar Árbol** → Despliegues → Despliegues de aplicaciones,
-selecciona `curso`, **Suprimir**, y confirma en el carrito. ⚠
+En la consola: **Editar Árbol** → Despliegues → **Despliegues de
+aplicación**. Marca la casilla de `curso`, pulsa **Delete** y, en el carrito,
+**Confirmar Cambios**.
+
+![Marcar curso y pulsar Delete](img/lab5-03-delete.png)
 
 Comprueba que no queda nada:
 
 ```bash
-grep -c '<name>curso</name>' $D/config/config.xml       # quedan los del dominio y el clúster, no el despliegue
+grep -c '<name>curso</name>' $D/config/config.xml       # baja de 4 a 3: queda el nombre del dominio, no el despliegue
 ls $D/servers/servidor1/stage
 curl -s -o /dev/null -w '%{http_code}\n' http://maquina-0.maquinas:8001/curso/
 ```

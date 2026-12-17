@@ -27,6 +27,11 @@ S2=http://maquina-1.maquinas:8001/curso      # servidor2, directo
 Las averías se provocan **contra un servidor concreto** (`$S1`), para saber
 dónde mirar. Por el balanceador no sabrías a cuál le ha tocado.
 
+Los mismos botones están en la página `/curso/averias` de la aplicación, por
+si prefieres pulsarlos; pero por el navegador no eliges servidor.
+
+![La página de averías](img/lab6-06-averias.png)
+
 ---
 
 ## 1. Desplegar la versión buena
@@ -37,9 +42,18 @@ cd /u01/oracle/user_projects/apps
 curl -fsSLO https://raw.githubusercontent.com/IvanciniGT/formacionWeblogic2/main/labs/recursos/curso.war
 ```
 
-En la consola: **Editar Árbol** → Despliegues → Despliegues de aplicaciones
-→ **Nuevo**. Nombre `curso`, destino `cluster1`, origen
-`/u01/oracle/user_projects/apps/curso.war`. Crea y confirma en el carrito.
+En la consola: **Editar Árbol** → Despliegues → **Despliegues de
+aplicación** → **Nuevo**, con el formulario de siempre:
+
+| Campo | Valor |
+|---|---|
+| Nombre | `curso` |
+| Destinos | `cluster1`, pasado a «Seleccionados» |
+| Cargar | **Apagado** |
+| Ruta de Acceso de Origen | `/u01/oracle/user_projects/apps/curso.war` |
+| Durante el despliegue | **Iniciar aplicación** |
+
+**Crear**, y en el carrito, **Confirmar Cambios**.
 
 Repite la comprobación del laboratorio 5:
 
@@ -57,6 +71,8 @@ servlets**: `Sesion`, `Inicio`, `Salud`, `BaseDatos`, `Averias`…
 Abre `https://weblogic-alumnoNN.ivanosuna.com/curso/` y recorre el menú. La
 portada dice qué servidor te ha atendido y cuánta memoria tiene.
 
+![La portada de la aplicación](img/lab6-04-portada.png)
+
 | Página | Para qué la usamos |
 |---|---|
 | `/curso/sesion` | Un contador guardado en la sesión. |
@@ -72,6 +88,8 @@ portada dice qué servidor te ha atendido y cuánta memoria tiene.
 Abre `/curso/sesion` en el navegador y recarga unas cuantas veces. El número
 grande sube, y debajo va la lista de qué servidor atendió cada visita:
 unas veces `servidor1`, otras `servidor2`.
+
+![El contador, atendido por los dos servidores](img/lab6-05-sesion.png)
 
 Eso ya es notable: el contador vive **en la memoria del servidor**, no en la
 base de datos, y aun así los dos servidores conocen el mismo valor. Es la
@@ -138,7 +156,7 @@ pool
 Ahora haz de usuario:
 
 ```bash
-time curl -s "$S1/bd" | grep -o 'PoolLimitSQLException[^<]*' | cut -c1-200
+time curl -s "$S1/bd" | grep -o 'PoolLimitSQLException.*' | sed 's/<[^>]*>//g' | cut -c1-200
 ```
 
 Tarda **diez segundos** y falla con `No resources currently available in
@@ -146,8 +164,9 @@ pool cursoDS`. Mientras espera, lanza `pool` desde el **otro terminal** de
 `maquina-0`: el estado pasa a `Overloaded` y hay una petición en
 `waitingForConnectionCurrentCount`.
 
-Esos diez segundos son el *Connection Reserve Timeout* del pool: lo que un
-hilo espera por una conexión antes de rendirse.
+Esos diez segundos son el **Timeout de Reserva de Conexión** del pool
+(*Connection Reserve Timeout*): lo que un hilo espera por una conexión antes
+de rendirse. Lo vas a ver en la consola en el punto 3.3.
 
 ### 3.2 Dónde mirar, y dónde no
 
@@ -171,14 +190,28 @@ el servidor no tiene carga.
 
 Dos parámetros del pool, los dos **dinámicos**:
 
-| Parámetro | Valor | Qué hace |
+| Campo de la consola | Valor | Qué hace |
 |---|---|---|
-| Tiempo de espera de conexión inactiva (*Inactive Connection Timeout*) | `20` | Una conexión reservada que lleva 20 s sin usarse se le quita a quien la tenga y vuelve al pool. |
-| Tipo de perfil (*Profile Type*) | `16` | Registra las fugas de conexión, con su traza. |
+| **Timeout de Conexión Inactiva** (*Inactive Connection Timeout*) | `20` | Una conexión reservada que lleva 20 s sin usarse se le quita a quien la tenga y vuelve al pool. |
+| **Tipo de Perfil** (*Profile Type*) | `0x10` | Registra las fugas de conexión. |
 
-En la consola: **Editar Árbol** → Servicios → Orígenes de datos → `cursoDS`,
-pestaña del pool de conexiones (parámetros avanzados) y pestaña de
-diagnóstico. Confirma en el carrito.
+En la consola, **Editar Árbol** → Servicios → Orígenes de datos → `cursoDS`:
+
+1. Pestaña **Pool de conexiones**, subpestaña **Avanzado**. Cambia **Timeout
+   de Conexión Inactiva** de `0` a `20` y pulsa **Guardar**. Justo debajo
+   está el **Timeout de Reserva de Conexión**, con sus `10` segundos.
+
+   ![Los parámetros avanzados del pool](img/lab6-01-timeout.png)
+
+2. Pestaña **Diagnóstico**. El campo **Tipo de Perfil** muestra `0x0`: la
+   consola lo pide **en hexadecimal**. Escribe `0x10` y pulsa **Guardar**.
+
+   ![El tipo de perfil, en hexadecimal](img/lab6-02-perfil.png)
+
+3. En el carrito, **Confirmar Cambios**.
+
+En el fichero queda en decimal: `grep -E 'inactive|profile' $D/config/jdbc/cursoDS*-jdbc.xml`
+enseña `<profile-type>16</profile-type>`.
 
 Espera medio minuto y mira:
 
@@ -243,7 +276,23 @@ curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1?lin
 ```
 
 Está en el `config.xml`, pero el servidor dice `restartRequired: true`: lo
-ha guardado y no lo está usando. **Reinicia `servidor1`** desde la consola.
+ha guardado y no lo está usando. El propio WLST lo avisó al activar
+(«*that require server re-start*»).
+
+La consola también lo sabe. Ve a **Supervisar árbol** → Entorno →
+**Servidores**: hay una franja naranja, «Es necesario reiniciar uno o varios
+servidores», y la columna **¿Reiniciar?** de `servidor1` dice `true`.
+
+Reinícialo ahí mismo:
+
+1. Marca la casilla de `servidor1`.
+2. **Cerrar** → **Forzar cierre ahora**.
+3. Recarga la tabla hasta que deje de estar «En ejecución».
+4. Marca otra vez la casilla y pulsa **Iniciar**.
+
+![El aviso de reinicio y el menú Cerrar](img/lab6-03-reiniciar.png)
+
+Espera a que vuelva: `curl -s $S1/salud`.
 
 ### 4.2 Provocarlo y verlo
 
@@ -269,20 +318,32 @@ El servidor entero cambia de estado de salud:
 curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1?links=none&fields=state,overallHealthState"; echo
 ```
 
-Sigue en `RUNNING`, pero su salud es `warn`. En la consola se ve en
-**Supervisar árbol → Entorno → Servidores**, columna de estado de salud.
+Sigue en `RUNNING`, pero su salud es `warn`, con el síntoma
+`STUCK_THREADS`. Un servidor puede estar arrancado y no estar bien: son dos
+datos distintos, y una monitorización que sólo mira el primero no se entera.
 
 ### 4.3 La causa, en el log
 
 ```bash
-grep -A12 'BEA-000337' $D/servers/servidor1/logs/servidor1.log | cut -c1-30,280-700 | tail -14
+grep -A8 'BEA-000337' $D/servers/servidor1/logs/servidor1.log | sed -E 's/^####<([^>]*)>.*<BEA-000337> /\1 /' | cut -c1-230 | tail -10
 ```
 
 El mensaje `BEA-000337` lo dice todo:
 
-- `[STUCK] ExecuteThread: '0' … has been busy for "79" seconds`: qué hilo y
+```
+Dec 17, 2026, 6:33:40,988 AM … <[STUCK] ExecuteThread: '8' for queue: 'weblogic.kernel.Default (self-tuning)' has been busy for "93" seconds working on the request "Http Request Information: …
+", which is more than the configured time (StuckThreadMaxTime) of "60" seconds in "server-failure-trigger". Stack trace:
+	java.base/java.lang.Thread.sleep0(Native Method)
+	java.base/java.lang.Thread.sleep(Thread.java:509)
+	es.ivanosuna.curso.Averias.dormir(Averias.java:125)
+	es.ivanosuna.curso.Averias.doGet(Averias.java:33)
+	jakarta.servlet.http.HttpServlet.service(HttpServlet.java:500)
+```
+
+- `[STUCK] ExecuteThread: '8' … has been busy for "93" seconds`: qué hilo y
   cuánto lleva.
-- `GET /curso/averias`: **qué petición** estaba atendiendo.
+- `more than the configured time (StuckThreadMaxTime) of "60" seconds`: el
+  umbral que acabas de poner.
 - La traza: `Thread.sleep` ← `Averias.dormir(Averias.java:125)`. **Qué línea
   de qué clase.**
 
@@ -349,11 +410,12 @@ P=$(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
 curl -s "$S1/" | grep -o '[0-9]* MB / [0-9]* MB'      # heap usado / máximo
 ```
 
-Retén memoria: cuatro veces 50 MB. **No pases de ahí**: el máximo ronda los
-750 MB, y si lo llenas el servidor muere con `OutOfMemoryError`.
+Retén memoria: tres veces 50 MB. **No pases de ahí**: el máximo es de
+768 MB, cada megabyte retenido ocupa más del doble en el heap, y si lo
+llenas el servidor muere con `OutOfMemoryError`.
 
 ```bash
-for i in 1 2 3 4; do curl -s "$S1/averias?tipo=memoria&mb=50" | grep -o 'Retenido en este servidor: <b>[0-9]* MB' | sed 's/<b>//'; done
+for i in 1 2 3; do curl -s "$S1/averias?tipo=memoria&mb=50" | grep -o 'Retenido en este servidor: <b>[0-9]* MB' | sed 's/<b>//'; done
 /u01/jdk/bin/jcmd $P GC.heap_info | head -3
 /u01/jdk/bin/jstat -gcutil $P 1000 5
 ```
@@ -445,8 +507,9 @@ Desde `servidor2` no se ven. Y están **en disco**, en el almacén de
 `servidor1`: si ese servidor se cae, los mensajes no se pierden, pero nadie
 los puede consumir hasta que vuelva.
 
-En la consola: **Supervisar árbol → Servicios → Mensajería**, los servidores
-JMS y sus destinos, con los mensajes actuales, pendientes y consumidores.
+En la consola: **Supervisar árbol** → Servicios → **Mensajes**, los
+servidores JMS y sus destinos, con los mensajes actuales, pendientes y
+consumidores.
 
 Qué vigilar en una cola:
 
