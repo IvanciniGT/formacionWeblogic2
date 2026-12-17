@@ -410,12 +410,15 @@ P=$(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
 curl -s "$S1/" | grep -o '[0-9]* MB / [0-9]* MB'      # heap usado / máximo
 ```
 
-Retén memoria: tres veces 50 MB. **No pases de ahí**: el máximo es de
-768 MB, cada megabyte retenido ocupa más del doble en el heap, y si lo
-llenas el servidor muere con `OutOfMemoryError`.
+La segunda cifra de la portada es el máximo del heap de tu servidor (512 o
+768 MB, según cómo esté configurado tu entorno).
+
+Retén memoria: dos veces 50 MB. **No pases de ahí**: cada megabyte retenido
+ocupa cerca del doble en el heap, y si lo llenas el servidor muere con
+`OutOfMemoryError`.
 
 ```bash
-for i in 1 2 3; do curl -s "$S1/averias?tipo=memoria&mb=50" | grep -o 'Retenido en este servidor: <b>[0-9]* MB' | sed 's/<b>//'; done
+for i in 1 2; do curl -s "$S1/averias?tipo=memoria&mb=50" | grep -o 'Retenido en este servidor: <b>[0-9]* MB' | sed 's/<b>//'; done
 /u01/jdk/bin/jcmd $P GC.heap_info | head -3
 /u01/jdk/bin/jstat -gcutil $P 1000 5
 ```
