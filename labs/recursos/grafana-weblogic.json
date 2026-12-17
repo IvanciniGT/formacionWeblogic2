@@ -1,0 +1,558 @@
+{
+ "title": "WebLogic — curso",
+ "uid": "weblogic-curso",
+ "tags": [
+  "weblogic",
+  "curso"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "refresh": "10s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "origen",
+    "label": "Origen",
+    "type": "datasource",
+    "query": "prometheus",
+    "current": {}
+   },
+   {
+    "name": "dominio",
+    "label": "Dominio",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${origen}"
+    },
+    "query": {
+     "query": "label_values(wls_jvm_heap_size_max, domain)",
+     "refId": "v"
+    },
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   },
+   {
+    "name": "servidor",
+    "label": "Servidor",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${origen}"
+    },
+    "query": {
+     "query": "label_values(wls_jvm_heap_size_max{domain=~\"$dominio\"}, server)",
+     "refId": "v"
+    },
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Heap usado",
+   "description": "Dientes de sierra: el recolector trabajando. Una base que sube sin bajar: fuga de memoria.",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_jvm_heap_size_current{domain=~\"$dominio\",server=~\"$servidor\"} - wls_jvm_heap_free_current{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} usado",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "wls_jvm_heap_size_max{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} máximo",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Hilos del servidor",
+   "description": "Atascados > 0: un hilo lleva más de 600 s con la misma petición.",
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_threadpool_execute_thread_total_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} totales",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "wls_threadpool_execute_thread_idle_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} libres",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "wls_threadpool_hogging_thread_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} acaparando",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "D",
+     "expr": "wls_threadpool_stuck_thread_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} atascados (STUCK)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "Peticiones en cola",
+   "description": "Si la cola crece, el servidor no da abasto: faltan hilos o están ocupados.",
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_threadpool_queue_length{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} en cola",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "wls_threadpool_pending_user_request_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} pendientes",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "timeseries",
+   "title": "Peticiones por segundo",
+   "description": "",
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_threadpool_throughput{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Pool JDBC: conexiones",
+   "description": "En uso = abiertas y libres = 0: el pool está agotado.",
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_datasource_curr_capacity{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} abiertas",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "wls_datasource_active_connections_current_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} en uso",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "wls_datasource_num_available{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} libres",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Pool JDBC: esperas y fugas",
+   "description": "",
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_datasource_waiting_for_connection_current_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} esperando",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "wls_datasource_leaked_connection_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} fugadas",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "wls_datasource_failures_to_reconnect_count{domain=~\"$dominio\",server=~\"$servidor\"}",
+     "legendFormat": "{{server}} {{name}} fallos de reconexión",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Sesiones HTTP abiertas",
+   "description": "",
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "wls_webapp_open_sessions_current_count{domain=~\"$dominio\",server=~\"$servidor\",app!~\"wls-exporter|bea_wls.*\"}",
+     "legendFormat": "{{server}} {{app}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Llamadas por servlet (por segundo)",
+   "description": "",
+   "gridPos": {
+    "x": 12,
+    "y": 24,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${origen}"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (server, app, servletName) (rate(wls_servlet_invocation_total_count{domain=~\"$dominio\",server=~\"$servidor\",app!~\"wls-exporter|bea_wls.*\"}[1m])) > 0",
+     "legendFormat": "{{server}} {{app}} {{servletName}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${origen}"
+     }
+    }
+   ]
+  }
+ ]
+}

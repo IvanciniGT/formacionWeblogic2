@@ -1,0 +1,521 @@
+# Laboratorio 6 — La aplicación buena, alta disponibilidad y diagnóstico
+
+Objetivo: desplegar la versión Jakarta de la aplicación, comprobar que el
+clúster aguanta la caída de un servidor, y **provocar averías a propósito**
+para aprender a reconocer cada una: pool agotado, hilo atascado, CPU al 100 %
+y memoria.
+
+Necesitas los laboratorios 1 a 5 terminados: los **dos** servidores en
+`RUNNING`, `cursoDS` en `Running` en ambos, y `curso-javax` ya retirada.
+
+En cada avería sigue el mismo orden, que es el del trabajo real:
+
+1. **El síntoma**: qué ve el usuario.
+2. **Dónde mirar**: qué dato lo confirma.
+3. **La causa**: qué línea, qué hilo, qué recurso.
+4. **Qué puede hacer el administrador** mientras desarrollo lo arregla.
+
+Dos atajos para todo el laboratorio:
+
+```bash
+# en maquina-0
+B=http://maquina-0.maquinas:7001/management/weblogic/latest
+S1=http://maquina-0.maquinas:8001/curso      # servidor1, directo
+S2=http://maquina-1.maquinas:8001/curso      # servidor2, directo
+```
+
+Las averías se provocan **contra un servidor concreto** (`$S1`), para saber
+dónde mirar. Por el balanceador no sabrías a cuál le ha tocado.
+
+---
+
+## 1. Desplegar la versión buena
+
+```bash
+# en maquina-0
+cd /u01/oracle/user_projects/apps
+curl -fsSLO https://raw.githubusercontent.com/IvanciniGT/formacionWeblogic2/main/labs/recursos/curso.war
+```
+
+En la consola: **Editar Árbol** → Despliegues → Despliegues de aplicaciones
+→ **Nuevo**. Nombre `curso`, destino `cluster1`, origen
+`/u01/oracle/user_projects/apps/curso.war`. Crea y confirma en el carrito.
+
+Repite la comprobación del laboratorio 5:
+
+```bash
+for p in "" salud sesion bd jms averias protegido; do
+  printf '%-12s ' "/curso/$p"; curl -s -o /dev/null -w '%{http_code}\n' http://aplicacion:8001/curso/$p
+done
+curl -s -u "weblogic:$TTYD_CLAVE" \
+  "$B/domainRuntime/serverRuntimes/servidor1/applicationRuntimes/curso/componentRuntimes/servidor1_%2Fcurso/servlets?links=none&fields=servletName"
+```
+
+Todo `200` (y `401` en `protegido`), y ahora el servidor **sí ve los
+servlets**: `Sesion`, `Inicio`, `Salud`, `BaseDatos`, `Averias`…
+
+Abre `https://weblogic-alumnoNN.ivanosuna.com/curso/` y recorre el menú. La
+portada dice qué servidor te ha atendido y cuánta memoria tiene.
+
+| Página | Para qué la usamos |
+|---|---|
+| `/curso/sesion` | Un contador guardado en la sesión. |
+| `/curso/bd` | Pide una conexión al pool y dice cuánto ha tardado. |
+| `/curso/jms` | Envía y recibe mensajes de una cola. Hoy falla: la cola no existe aún. |
+| `/curso/averias` | Los botones para romper cosas. |
+| `/curso/salud` | Una línea de texto: `ok` y el nombre del servidor. |
+
+---
+
+## 2. Alta disponibilidad: la sesión sobrevive
+
+Abre `/curso/sesion` en el navegador y recarga unas cuantas veces. El número
+grande sube, y debajo va la lista de qué servidor atendió cada visita:
+unas veces `servidor1`, otras `servidor2`.
+
+Eso ya es notable: el contador vive **en la memoria del servidor**, no en la
+base de datos, y aun así los dos servidores conocen el mismo valor. Es la
+**replicación de sesión en memoria**: cada vez que la aplicación guarda algo
+en la sesión, el servidor que la tiene (el *primario*) envía una copia a
+otro (el *secundario*).
+
+Lo ha pedido la aplicación en su `weblogic.xml`:
+
+```xml
+<persistent-store-type>replicated_if_clustered</persistent-store-type>
+```
+
+Ahora mata uno. Apunta por dónde va tu contador y:
+
+```bash
+# en maquina-0
+kill -9 $(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
+```
+
+Recarga `/curso/sesion`. Puede que la primera recarga falle o tarde (el
+balanceador aún mandaba peticiones al muerto). A la siguiente, **el contador
+sigue donde estaba**.
+
+Cuántas sesiones tiene cada servidor, y de cuántas es primario:
+
+```bash
+for s in servidor1 servidor2; do
+  curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/$s/clusterRuntime?links=none&fields=primaryCount,secondaryCount,aliveServerCount"; echo
+done
+```
+
+> **Idea clave.** La alta disponibilidad no la da el clúster por sí solo.
+> Hacen falta tres cosas a la vez: que la aplicación pida sesión replicada,
+> que lo que guarda en ella sea *serializable*, y que delante haya un
+> balanceador que mande al usuario a otro servidor. Aquí las tres se cumplen.
+
+Espera a que el Node Manager levante `servidor1` antes de seguir (unos 15
+segundos): `curl -s $S1/salud`.
+
+---
+
+## 3. Avería: el pool de conexiones se agota
+
+### 3.1 El síntoma
+
+Mira cómo está el pool de `servidor1`:
+
+```bash
+pool() { curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1/JDBCServiceRuntime/JDBCDataSourceRuntimeMBeans/cursoDS?links=none&fields=state,currCapacity,activeConnectionsCurrentCount,numAvailable,waitingForConnectionCurrentCount,failedReserveRequestCount,leakedConnectionCount"; echo; }
+pool
+```
+
+Provoca la fuga: la aplicación saca 5 conexiones y **no las devuelve**.
+
+```bash
+curl -s "$S1/averias?tipo=conexiones&n=5" | grep -o '[0-9]* conexiones sacadas[^<]*'
+pool
+```
+
+`activeConnectionsCurrentCount: 5`, `numAvailable: 0`. El máximo del pool es
+5: no queda ninguna.
+
+Ahora haz de usuario:
+
+```bash
+time curl -s "$S1/bd" | grep -o 'PoolLimitSQLException[^<]*' | cut -c1-200
+```
+
+Tarda **diez segundos** y falla con `No resources currently available in
+pool cursoDS`. Mientras espera, lanza `pool` desde el **otro terminal** de
+`maquina-0`: el estado pasa a `Overloaded` y hay una petición en
+`waitingForConnectionCurrentCount`.
+
+Esos diez segundos son el *Connection Reserve Timeout* del pool: lo que un
+hilo espera por una conexión antes de rendirse.
+
+### 3.2 Dónde mirar, y dónde no
+
+```bash
+grep -c 'PoolLimitSQLException' $D/servers/servidor1/logs/servidor1.log
+curl -s "$S2/bd" | grep -o 'Conexion obtenida[^<]*'
+```
+
+- **En el log del servidor no hay nada.** La aplicación ha capturado el
+  error y lo ha pintado en la página. Es lo habitual: un pool agotado se
+  encuentra en la **monitorización**, no en el log.
+- **`servidor2` funciona perfectamente.** Su pool es otro. Por eso el fallo
+  parece intermitente al usuario: depende de a qué servidor le mande el
+  balanceador.
+
+El dato que delata una fuga, y no simple falta de capacidad: las conexiones
+están **en uso pero nadie está trabajando**. La base de datos está ociosa y
+el servidor no tiene carga.
+
+### 3.3 Que WebLogic encuentre al culpable
+
+Dos parámetros del pool, los dos **dinámicos**:
+
+| Parámetro | Valor | Qué hace |
+|---|---|---|
+| Tiempo de espera de conexión inactiva (*Inactive Connection Timeout*) | `20` | Una conexión reservada que lleva 20 s sin usarse se le quita a quien la tenga y vuelve al pool. |
+| Tipo de perfil (*Profile Type*) | `16` | Registra las fugas de conexión, con su traza. |
+
+En la consola: **Editar Árbol** → Servicios → Orígenes de datos → `cursoDS`,
+pestaña del pool de conexiones (parámetros avanzados) y pestaña de
+diagnóstico. Confirma en el carrito.
+
+Espera medio minuto y mira:
+
+```bash
+pool
+grep 'BEA-001592' $D/servers/servidor1/logs/servidor1.log | cut -c1-30,300-520
+```
+
+`Forcibly releasing inactive connection … back into the data source
+connection pool`, cinco veces. Las conexiones han vuelto
+(`numAvailable: 5`) y `leakedConnectionCount` vale 5.
+
+> **Cuidado con este parámetro.** Es un parche, no un arreglo. Si una
+> consulta legítima tarda más que ese tiempo, WebLogic también le quita la
+> conexión. Sirve para sobrevivir mientras desarrollo corrige el código, con
+> un valor holgado.
+
+Deja el botón de la aplicación en su sitio: `curl -s "$S1/averias?tipo=devolver" > /dev/null`.
+
+---
+
+## 4. Avería: un hilo atascado
+
+### 4.1 Bajar el umbral
+
+WebLogic marca un hilo como **STUCK** cuando lleva más de 600 segundos con la
+misma petición. Para no esperar diez minutos, lo bajamos a 60.
+
+Este parámetro no está en la consola nueva. Se cambia con **WLST**, conectado
+al AdminServer. Entra en modo interactivo:
+
+```bash
+wlst.sh
+```
+
+Y teclea, línea a línea (pega tu clave donde dice `TU_CLAVE`; es la de
+`echo $TTYD_CLAVE`):
+
+```python
+connect('weblogic', 'TU_CLAVE', 't3://maquina-0.maquinas:7001')
+edit()
+startEdit()
+cd('/Servers/servidor1')
+ls()
+print cmo.getStuckThreadMaxTime(), cmo.getStuckThreadTimerInterval()
+cmo.setStuckThreadMaxTime(60)
+cmo.setStuckThreadTimerInterval(30)
+save()
+activate(block='true')
+exit()
+```
+
+Es lo mismo que haces en la consola, con sus mismos pasos: `startEdit()` es
+abrir el carrito, `activate()` es confirmarlo. `cd` y `ls` recorren la
+configuración como si fueran carpetas.
+
+**Este cambio no es dinámico.** Compruébalo:
+
+```bash
+grep -n 'stuck' $D/config/config.xml
+curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1?links=none&fields=restartRequired"; echo
+```
+
+Está en el `config.xml`, pero el servidor dice `restartRequired: true`: lo
+ha guardado y no lo está usando. **Reinicia `servidor1`** desde la consola.
+
+### 4.2 Provocarlo y verlo
+
+```bash
+# Una petición que tarda 150 segundos. La dejamos en segundo plano.
+curl -s -o /dev/null "$S1/averias?tipo=hilo&segundos=150" &
+
+hilos() { curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1/threadPoolRuntime?links=none&fields=executeThreadTotalCount,executeThreadIdleCount,hoggingThreadCount,stuckThreadCount,queueLength,healthState"; echo; }
+hilos
+```
+
+Repite `hilos` cada medio minuto:
+
+| Momento | Qué ves |
+|---|---|
+| Enseguida | `hoggingThreadCount: 1`. Un hilo «acaparando»: lleva más de lo normal. Todavía no es una alarma. |
+| Pasados 60–90 s | `stuckThreadCount: 1` y `healthState` pasa de `ok` a **`warn`**, con el síntoma `STUCK_THREADS`. |
+| Al volver la petición | Todo vuelve a `ok`. |
+
+El servidor entero cambia de estado de salud:
+
+```bash
+curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1?links=none&fields=state,overallHealthState"; echo
+```
+
+Sigue en `RUNNING`, pero su salud es `warn`. En la consola se ve en
+**Supervisar árbol → Entorno → Servidores**, columna de estado de salud.
+
+### 4.3 La causa, en el log
+
+```bash
+grep -A12 'BEA-000337' $D/servers/servidor1/logs/servidor1.log | cut -c1-30,280-700 | tail -14
+```
+
+El mensaje `BEA-000337` lo dice todo:
+
+- `[STUCK] ExecuteThread: '0' … has been busy for "79" seconds`: qué hilo y
+  cuánto lleva.
+- `GET /curso/averias`: **qué petición** estaba atendiendo.
+- La traza: `Thread.sleep` ← `Averias.dormir(Averias.java:125)`. **Qué línea
+  de qué clase.**
+
+Con eso se abre la incidencia a desarrollo. Cuando el hilo termina, aparece
+`BEA-000339 … has become "unstuck"`.
+
+> **Idea clave.** WebLogic **no mata** un hilo atascado. No puede: Java no
+> permite matar un hilo desde fuera. Sólo avisa. Si se atascan muchos, el
+> servidor se queda sin hilos y deja de atender, y la única salida es
+> reiniciarlo. Lo que sí se puede configurar es que el servidor se declare
+> en fallo al llegar a N hilos atascados, para que el Node Manager lo
+> reinicie solo.
+
+---
+
+## 5. Avería: CPU al 100 %
+
+Lanza una petición que quema un núcleo durante 60 segundos:
+
+```bash
+curl -s -o /dev/null "$S1/averias?tipo=cpu&segundos=60" &
+```
+
+¿Qué hilo es? Un volcado de hilos de Java 21 dice cuánta CPU ha consumido
+cada uno. Saca dos, separados diez segundos, y quédate con los que más:
+
+```bash
+P=$(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
+masCpu() { /u01/jdk/bin/jcmd $P Thread.print | grep -o '^"[^"]*".*cpu=[0-9.]*ms' | sed -E 's/" .*cpu=/" cpu=/' | sort -t= -k2 -n -r | head -4; }
+masCpu; sleep 10; echo ---; masCpu
+```
+
+Hay un hilo cuyo `cpu=` ha subido **unos 10 000 ms en 10 segundos**: está
+usando un núcleo entero. Los demás apenas se mueven. (Los `CompilerThread`
+tienen mucho acumulado del arranque, pero no crece.)
+
+Ahora, qué está haciendo ese hilo:
+
+```bash
+/u01/jdk/bin/jcmd $P Thread.print | grep -B3 -A6 'quemarCpu' | cut -c1-150
+```
+
+`java.lang.Thread.State: RUNNABLE`, en `Averias.quemarCpu(Averias.java:117)`.
+
+Compara con el hilo atascado del punto 4: aquél estaba dormido
+(`TIMED_WAITING`, sin gastar CPU); éste está `RUNNABLE` y gastando. Los dos
+tienen un hilo ocupado, pero son averías distintas:
+
+| | Hilo dormido o esperando | Hilo quemando CPU |
+|---|---|---|
+| CPU del servidor | Normal | Alta |
+| Estado del hilo | `WAITING`, `TIMED_WAITING`, `BLOCKED` | `RUNNABLE` |
+| Suele ser | Espera a una base de datos, a otro servicio, a un bloqueo | Un bucle, un cálculo, una expresión regular mala |
+
+---
+
+## 6. Avería: memoria
+
+Mira el montón (*heap*) de `servidor1`:
+
+```bash
+P=$(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
+/u01/jdk/bin/jcmd $P GC.heap_info | head -3
+curl -s "$S1/" | grep -o '[0-9]* MB / [0-9]* MB'      # heap usado / máximo
+```
+
+Retén memoria: cuatro veces 50 MB. **No pases de ahí**: el máximo ronda los
+750 MB, y si lo llenas el servidor muere con `OutOfMemoryError`.
+
+```bash
+for i in 1 2 3 4; do curl -s "$S1/averias?tipo=memoria&mb=50" | grep -o 'Retenido en este servidor: <b>[0-9]* MB' | sed 's/<b>//'; done
+/u01/jdk/bin/jcmd $P GC.heap_info | head -3
+/u01/jdk/bin/jstat -gcutil $P 1000 5
+```
+
+Cómo leer `jstat -gcutil`:
+
+| Columna | Qué es |
+|---|---|
+| `E` | Eden: donde nacen los objetos. Sube y baja todo el rato. |
+| `O` | **Old**: lo que sobrevive. **Es la que hay que vigilar.** |
+| `YGC` / `FGC` | Cuántas recolecciones jóvenes / completas ha habido. |
+| `GCT` | Segundos totales dedicados a recolectar. |
+
+`O` ha saltado hacia arriba y **no baja**, aunque el recolector pase. Eso es
+una fuga: memoria que la aplicación sigue referenciando y que por tanto no
+se puede liberar.
+
+Oblígale a recolectar, para estar seguro:
+
+```bash
+/u01/jdk/bin/jcmd $P GC.run; /u01/jdk/bin/jcmd $P GC.heap_info | head -2
+```
+
+Sigue ocupada. ¿Qué es lo que ocupa?
+
+```bash
+/u01/jdk/bin/jcmd $P GC.class_histogram | head -8 | cut -c1-90
+```
+
+El primero, con diferencia: `[B`, es decir, `byte[]`. El histograma dice
+**qué** ocupa, no **quién** lo retiene; para eso se saca un volcado completo
+(`jcmd $P GC.heap_dump fichero`) y se analiza fuera, con Eclipse MAT.
+
+Suelta la memoria y compruébalo:
+
+```bash
+curl -s "$S1/averias?tipo=liberar" > /dev/null
+/u01/jdk/bin/jcmd $P GC.run; /u01/jdk/bin/jcmd $P GC.heap_info | head -2
+```
+
+> **Idea clave.** Un heap alto no es una fuga. Java usa la memoria que tiene
+> y recolecta cuando le hace falta. La fuga se reconoce por la **tendencia**:
+> el suelo al que baja `O` después de cada recolección completa va subiendo
+> hora tras hora. Por eso se diagnostica con gráficas, no con una foto.
+
+---
+
+## 7. Colas JMS
+
+La página `/curso/jms` falla porque busca dos nombres JNDI que no existen:
+`jms/cursoCF` y `jms/cursoCola`. Crear una cola a mano en la consola son
+cinco objetos enlazados; lo hacemos con un script de WLST y lo leemos.
+
+```bash
+cd ~/lab
+curl -fsSLO https://raw.githubusercontent.com/IvanciniGT/formacionWeblogic2/main/labs/recursos/crear-jms.py
+cat crear-jms.py
+```
+
+Los cinco objetos, en orden: un **almacén** en fichero, un **servidor JMS**
+que lo usa, un **módulo** JMS, y dentro de él una **fábrica de conexiones** y
+una **cola distribuida**.
+
+```bash
+wlst.sh ~/lab/crear-jms.py
+ls $D/config/jms
+```
+
+Envía diez mensajes desde `servidor1` y mira dónde están:
+
+```bash
+curl -s "$S1/jms?accion=enviar10" | grep -o 'Enviados [0-9]*'
+for s in servidor1 servidor2; do
+  curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/$s/JMSRuntime/JMSServers?links=none&fields=name,messagesCurrentCount,messagesReceivedCount"; echo
+done
+```
+
+Los diez están en `cursoJMS@servidor1`, y `servidor2` tiene cero. Una cola
+distribuida es **una cola física por servidor** bajo un mismo nombre: el
+mensaje se queda donde se produjo.
+
+```bash
+curl -s "$S2/jms?accion=ver" | grep -o 'vistos desde[^<]*<b>[0-9]*' | sed 's/<b>//'
+curl -s "$S1/jms?accion=recibir" | grep -o 'Recibido: [^<]*'
+find $D/servers/servidor1/data/store -name '*.DAT'
+```
+
+Desde `servidor2` no se ven. Y están **en disco**, en el almacén de
+`servidor1`: si ese servidor se cae, los mensajes no se pierden, pero nadie
+los puede consumir hasta que vuelva.
+
+En la consola: **Supervisar árbol → Servicios → Mensajería**, los servidores
+JMS y sus destinos, con los mensajes actuales, pendientes y consumidores.
+
+Qué vigilar en una cola:
+
+| Dato | Qué indica |
+|---|---|
+| Mensajes actuales que **crecen** | Se produce más rápido de lo que se consume. |
+| Consumidores a **0** | Nadie está leyendo: la aplicación consumidora está caída. |
+| Mensajes **pendientes** altos | Enviados dentro de transacciones que no acaban. |
+
+---
+
+## 8. Dejarlo en orden
+
+```bash
+curl -s "$S1/averias?tipo=liberar" > /dev/null
+curl -s "$S1/averias?tipo=devolver" > /dev/null
+```
+
+Deja `Inactive Connection Timeout` como prefieras; el umbral de hilos
+atascados puede quedarse en 60.
+
+---
+
+## 9. Preguntas
+
+1. El usuario dice «a veces va y a veces da error de base de datos». ¿Qué
+   dos datos mirarías, y en cuántos servidores?
+2. Un servidor tiene 3 hilos atascados, todos en la misma línea, que es una
+   consulta a base de datos. ¿Es un problema de WebLogic, de la aplicación o
+   de la base de datos? ¿Cómo lo distinguirías?
+3. ¿Por qué el pool agotado no dejó rastro en el log y el hilo atascado sí?
+4. Con sesión replicada, ¿qué pasa si se caen los dos servidores a la vez?
+   ¿Y si la aplicación guarda en la sesión un objeto que no es serializable?
+5. Hay 5 000 mensajes en la cola de `servidor1` y se cae. ¿Se pierden? ¿Los
+   puede procesar `servidor2`?
+6. De todo lo que has consultado hoy por REST y `jcmd`, ¿qué pondrías en una
+   gráfica y con qué umbral de alarma?
+
+---
+
+## Chuleta
+
+```bash
+P=$(cat $D/servers/servidor1/data/nodemanager/servidor1.pid)
+B=http://maquina-0.maquinas:7001/management/weblogic/latest
+
+# Hilos: totales, libres, acaparando, atascados, cola
+curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1/threadPoolRuntime?links=none&fields=executeThreadTotalCount,executeThreadIdleCount,hoggingThreadCount,stuckThreadCount,queueLength,healthState"
+
+# Pool JDBC
+curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/servidor1/JDBCServiceRuntime/JDBCDataSourceRuntimeMBeans/cursoDS?links=none&fields=state,currCapacity,activeConnectionsCurrentCount,numAvailable,waitingForConnectionCurrentCount,leakedConnectionCount"
+
+# Volcado de hilos / hilos con más CPU
+/u01/jdk/bin/jcmd $P Thread.print
+/u01/jdk/bin/jcmd $P Thread.print | grep -o '^"[^"]*".*cpu=[0-9.]*ms' | sed -E 's/" .*cpu=/" cpu=/' | sort -t= -k2 -n -r | head
+
+# Memoria
+/u01/jdk/bin/jcmd $P GC.heap_info
+/u01/jdk/bin/jstat -gcutil $P 1000 5
+/u01/jdk/bin/jcmd $P GC.class_histogram | head
+
+# Mensajes de log que hay que conocer
+grep -E 'BEA-000337|BEA-000339|BEA-001592' $D/servers/servidor1/logs/servidor1.log | cut -c1-30,280-520
+```
+
+| Código | Significa |
+|---|---|
+| `BEA-000337` | Hilo atascado (STUCK), con la petición y la traza. |
+| `BEA-000339` | El hilo ha dejado de estar atascado. |
+| `BEA-001592` | WebLogic ha recuperado a la fuerza una conexión inactiva. |
+| `BEA-000395` | Jars de `$D/lib` añadidos al arrancar. |
+| `BEA-000111` | Un servidor ha entrado en la vista del clúster. |

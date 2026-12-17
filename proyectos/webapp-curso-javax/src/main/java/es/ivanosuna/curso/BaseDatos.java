@@ -39,11 +39,16 @@ public class BaseDatos extends HttpServlet {
                 out.println("<tr><th>Driver</th><td>" + Pagina.escapar(meta.getDriverName() + " " + meta.getDriverVersion()) + "</td></tr>");
                 out.println("<tr><th>URL</th><td>" + Pagina.escapar(meta.getURL()) + "</td></tr>");
                 out.println("<tr><th>Usuario</th><td>" + Pagina.escapar(meta.getUserName()) + "</td></tr>");
+                // Cada base de datos tiene su manera de decir "que sesion soy": el curso usa PostgreSQL, pero la
+                // aplicacion tiene que seguir valiendo contra Oracle, que es lo que hay en produccion.
+                String consulta = meta.getDatabaseProductName().toLowerCase().contains("oracle")
+                        ? "SELECT SYS_CONTEXT('USERENV','SID'), SYSTIMESTAMP FROM DUAL"
+                        : "SELECT pg_backend_pid(), now()";
                 try (Statement st = con.createStatement();
-                     ResultSet rs = st.executeQuery("SELECT SYS_CONTEXT('USERENV','SID'), SYSTIMESTAMP FROM DUAL")) {
+                     ResultSet rs = st.executeQuery(consulta)) {
                     if (rs.next()) {
-                        // El SID de la sesion de base de datos: si se repite entre recargas, el pool esta reutilizando la conexion.
-                        out.println("<tr><th>SID de la sesion en la base</th><td>" + rs.getString(1) + "</td></tr>");
+                        // El identificador de la sesion de base de datos: si se repite entre recargas, el pool esta reutilizando la conexion.
+                        out.println("<tr><th>Sesion en la base (SID o PID)</th><td>" + rs.getString(1) + "</td></tr>");
                         out.println("<tr><th>Hora de la base</th><td>" + rs.getString(2) + "</td></tr>");
                     }
                 }
