@@ -412,6 +412,10 @@ petición.
 
 Repite el bucle pasados veinte segundos: todo `200` otra vez.
 
+**No es que el balanceador se haya dado cuenta.** Sigue mandando la mitad de
+las peticiones a `maquina-0`, igual que antes. Lo que ha cambiado es que
+`servidor1` ha vuelto, como vas a ver ahora.
+
 Y ahora mira el Node Manager de `maquina-0`:
 
 ```bash
@@ -421,9 +425,24 @@ cat $D/servers/servidor1/data/nodemanager/servidor1.pid
 ```
 
 **Lo ha vuelto a arrancar él solo**, en pocos segundos, y el PID es otro.
-Es lo mismo que viste en el laboratorio 1. La diferencia es lo que ha pasado
-mientras tanto: entonces la aplicación habría dejado de responder; hoy no se
-ha enterado casi nadie.
+Es lo mismo que viste en el laboratorio 1. Por eso las peticiones han dejado
+de fallar: el servidor ha vuelto, no es que alguien lo haya apartado.
+
+Compruébalo con la contraprueba. Para `servidor1` **bien**, desde la consola:
+**Supervisar árbol** → Entorno → Servidores → marca `servidor1` → **Cerrar**
+→ **Forzar cierre ahora**. Esta vez el Node Manager no lo levanta, porque
+sabe que la parada es pedida. Repite el bucle de peticiones, ahora y dentro
+de un minuto: sigue fallando más o menos la mitad, y seguirá así hasta que
+alguien arranque el servidor.
+
+Vuelve a arrancarlo desde la consola antes de seguir.
+
+> **Idea clave.** El clúster de WebLogic pone los servidores, pero no decide
+> a cuál va cada petición. Eso lo hace lo que haya delante, y la alta
+> disponibilidad que ve el usuario depende de que ese componente sepa quién
+> está vivo. En un entorno real es Oracle HTTP Server con el plugin de
+> WebLogic, un balanceador con comprobación de salud contra
+> `/weblogic/ready`, o las sondas de disponibilidad de Kubernetes.
 
 ---
 
