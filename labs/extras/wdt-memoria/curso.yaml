@@ -1,0 +1,150 @@
+# This model was created using the WebLogic Deploy Tooling 4.4.9 discoverDomain tool
+# running in OFFLINE mode against a domain using WebLogic Server 15.1.1.0.0.
+# 
+domainInfo:
+    AdminUserName: --FIX ME--
+    AdminPassword: --FIX ME--
+topology:
+    Name: curso
+    ConfigurationAuditType: log
+    NMProperties:
+        PropertiesVersion: 15.1.1.0.0
+        ListenAddress: maquina-0.maquinas
+        SecureListener: false
+    Cluster:
+        cluster1:
+            WeblogicPluginEnabled: true
+    Server:
+        AdminServer:
+            WeblogicPluginEnabled: true
+            ListenAddress: maquina-0.maquinas
+        servidor1:
+            StuckThreadMaxTime: 60
+            Machine: maquina-0
+            Notes: cambio 2
+            Cluster: cluster1
+            ListenAddress: maquina-0.maquinas
+            StuckThreadTimerInterval: 30
+            ListenPort: 8001
+            JTAMigratableTarget:
+                UserPreferredServer: servidor1
+                Cluster: cluster1
+            SSL:
+                Enabled: true
+                ListenPort: 8002
+            ServerStart:
+                Arguments: -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/u01/oracle/user_projects/volcados
+                    -XX:+ExitOnOutOfMemoryError
+        servidor2:
+            Machine: maquina-1
+            Notes: Tocado para ver la auditoria
+            Cluster: cluster1
+            ListenAddress: maquina-1.maquinas
+            ListenPort: 8001
+            JTAMigratableTarget:
+                UserPreferredServer: servidor2
+                Cluster: cluster1
+            SSL:
+                Enabled: true
+                ListenPort: 8002
+    MigratableTarget:
+        servidor1 (migratable):
+            UserPreferredServer: servidor1
+            Cluster: cluster1
+            MigrationPolicy: manual
+            Notes: This is a system generated default migratable target for a server.
+                Do not delete manually.
+        servidor2 (migratable):
+            UserPreferredServer: servidor2
+            Cluster: cluster1
+            MigrationPolicy: manual
+            Notes: This is a system generated default migratable target for a server.
+                Do not delete manually.
+    UnixMachine:
+        maquina-0:
+            NodeManager:
+                NMType: Plain
+                NMSocketCreateTimeoutInMillis: 15000
+                ListenAddress: maquina-0.maquinas
+        maquina-1:
+            NodeManager:
+                NMType: Plain
+                NMSocketCreateTimeoutInMillis: 15000
+                ListenAddress: maquina-1.maquinas
+    SecurityConfiguration:
+        NodeManagerPasswordEncrypted: --FIX ME--
+resources:
+    SelfTuning:
+        MaxThreadsConstraint:
+            maxLentas:
+                Count: 2
+                Target: cluster1
+        WorkManager:
+            lentasWM:
+                MaxThreadsConstraint: maxLentas
+                Target: cluster1
+    JDBCSystemResource:
+        cursoDS:
+            Target: cluster1
+            JdbcResource:
+                JDBCConnectionPoolParams:
+                    InitialCapacity: 2
+                    InactiveConnectionTimeoutSeconds: 20
+                    MaxCapacity: 5
+                    ProfileType: 16
+                    TestTableName: SQL SELECT 1
+                JDBCDataSourceParams:
+                    JNDIName: jdbc/cursoDS
+                    GlobalTransactionsProtocol: None
+                JDBCDriverParams:
+                    DriverName: org.postgresql.Driver
+                    PasswordEncrypted: --FIX ME--
+                    URL: jdbc:postgresql://bd:5432/curso
+                    Properties:
+                        user:
+                            Value: curso
+    FileStore:
+        cursoAlmacen:
+            Target: cluster1
+    JMSServer:
+        cursoJMS:
+            Target: cluster1
+            PersistentStore: cursoAlmacen
+    JMSSystemResource:
+        cursoModulo:
+            Target: cluster1
+            SubDeployment:
+                cursoSub:
+                    Target: cursoJMS
+            JmsResource:
+                ConnectionFactory:
+                    cursoCF:
+                        DefaultTargetingEnabled: true
+                        JNDIName: jms/cursoCF
+                UniformDistributedQueue:
+                    cursoCola:
+                        JNDIName: jms/cursoCola
+                        SubDeploymentName: cursoSub
+appDeployments:
+    Application:
+        weblogic-remote-console-app:
+            SourcePath: '@@WL_HOME@@/server/lib/wls-remote-console.war'
+            ModuleType: war
+            Target: AdminServer
+            SecurityDDModel: DDOnly
+        wls-exporter:
+            SourcePath: '@@ORACLE_HOME@@/user_projects/apps/monitor/wls-exporter.war'
+            ModuleType: war
+            Target: cluster1
+            SecurityDDModel: DDOnly
+        visitas:
+            SourcePath: '@@ORACLE_HOME@@/user_projects/apps/visitas.war'
+            ModuleType: war
+            Target: cluster1
+            SecurityDDModel: DDOnly
+        curso:
+            SourcePath: '@@ORACLE_HOME@@/user_projects/apps/curso.war'
+            ModuleType: war
+            Target: cluster1
+            SecurityDDModel: DDOnly
+            PlanPath: '@@ORACLE_HOME@@/user_projects/apps/planes/curso-plan.xml'
