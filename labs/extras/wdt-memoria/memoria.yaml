@@ -1,0 +1,8 @@
+# Solo lo que cambia: WDT deja intacto el resto del dominio.
+# Y en Arguments tampoco pisa: fusiona. Los argumentos que ya hubiera se conservan
+# y solo se anade (o se sustituye, si ya existia) el que aparece aqui.
+topology:
+  Server:
+    servidor1:
+      ServerStart:
+        Arguments: '-Xmx640m'

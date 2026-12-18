@@ -1,0 +1,7 @@
+# Vuelve a los 512 MB del dominio. Como WDT fusiona los argumentos, no se puede
+# quitar el -Xmx desde un modelo: se sustituye por el valor original.
+topology:
+  Server:
+    servidor1:
+      ServerStart:
+        Arguments: '-Xmx512m'

@@ -159,6 +159,16 @@ segundos): `curl -s $S1/salud`.
 
 ## 3. Avería: el pool de conexiones se agota
 
+> **Si has abierto un terminal nuevo**, vuelve a pegar las tres variables del
+> principio; sólo viven en el terminal donde se teclearon. Lo mismo vale para
+> las funciones `pool` e `hilos` y para `$P` que irás definiendo.
+>
+> ```bash
+> B=http://maquina-0.maquinas:7001/management/weblogic/latest
+> S1=http://maquina-0.maquinas:8001/curso
+> S2=http://maquina-1.maquinas:8001/curso
+> ```
+
 ### 3.1 El síntoma
 
 Mira cómo está el pool de `servidor1`:
@@ -562,6 +572,9 @@ la memoria.
 La página `/curso/jms` falla porque busca dos nombres JNDI que no existen:
 `jms/cursoCF` y `jms/cursoCola`. Crear una cola a mano en la consola son
 cinco objetos enlazados; lo hacemos con un script de WLST y lo leemos.
+
+El mismo recorrido a mano, pantalla a pantalla, está en
+[extras/jms-consola.md](extras/jms-consola.md).
 
 ```bash
 cd ~/lab
