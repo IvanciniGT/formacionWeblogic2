@@ -348,6 +348,12 @@ hilos() { curl -s -u "weblogic:$TTYD_CLAVE" "$B/domainRuntime/serverRuntimes/ser
 hilos
 ```
 
+En la consola son los mismos datos: **Supervisar árbol** → Entorno →
+Servidores → `servidor1` → pestaña **Threads**. Allí se llaman «Total de
+Threads de Ejecución», «ExecuteThreads inactivo», «Recuento de Threads
+Acaparados» y «Longitud de la Cola». Esa pestaña no enseña el número de
+atascados; ese dato sale por REST y en la salud del servidor.
+
 Repite `hilos` cada medio minuto:
 
 | Momento | Qué ves |

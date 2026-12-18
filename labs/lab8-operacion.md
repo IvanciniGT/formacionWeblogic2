@@ -87,8 +87,22 @@ ed changeManager/activate '{}'
 grep -A12 '<self-tuning>' $D/config/config.xml
 ```
 
-Es lo mismo que hace la consola en **Editar Árbol** → Programación; aquí va
-por REST para que veas las tres piezas: abrir edición, crear, activar.
+Aquí va por REST para que veas las tres piezas: abrir edición, crear,
+activar. En la consola es **Editar Árbol** → **Programación**, en dos pasos,
+porque el formulario de **Nuevo** sólo pide el nombre y el resto se rellena
+después:
+
+1. **Restricciones de máximo de threads** → **Nuevo** → Nombre `maxLentas` →
+   **Crear**. En la ficha, pestaña General: **Recuento** `2` → **Guardar**.
+   Pestaña **Destinos**: `cluster1`.
+2. **Gestores de Trabajos** → **Nuevo** → Nombre `lentasWM` → **Crear**. En
+   la ficha, pestaña General: **Restricción de Máximo de Threads** →
+   `maxLentas` → **Guardar**. Pestaña **Destinos**: `cluster1`.
+3. En el carrito, **Confirmar Cambios**.
+
+Ya los tienes creados; entra a mirarlos. En esa misma rama están las otras
+piezas de un gestor: restricciones de mínimo de threads, capacidades y clases
+de solicitud.
 
 El gestor existe, pero **nadie lo usa**. Falta decirle a la aplicación que su
 página de averías debe pasar por él. Eso se escribe en `weblogic.xml`… que
@@ -242,8 +256,16 @@ grep -i -m1 userpassword ~/copias/usuarios.ldift | cut -c1-40
 
 Un fichero de texto con todos los usuarios y grupos. Las contraseñas van como
 **resumen** (`{ssha256}`, en base64), no cifradas con vuelta atrás como las
-del apartado 9 del laboratorio 7. Es lo mismo que el botón **Exportar** de la
-página de `DefaultAuthenticator`.
+del apartado 9 del laboratorio 7.
+
+Es lo mismo que hace la consola: **Árbol de datos de seguridad** → Dominios →
+`myrealm` → Proveedores de Autenticación → `DefaultAuthenticator`, botones
+**Importar** y **Exportar**. Exportar pide dos campos:
+
+| Campo | Qué poner |
+|---|---|
+| **Nombre de archivo** | Una ruta **en el servidor**, no en tu ordenador: el fichero lo escribe el AdminServer. Si existe, lo sobrescribe. |
+| **Restricciones** | Vacío para exportarlo todo. Este proveedor admite `users`, `groups` y `passwords`. |
 
 > **Un cambio que pide reinicio bloquea los despliegues.** WebLogic puede
 > guardar él solo una copia de `config/` en cada activación («Archivo de
