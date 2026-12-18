@@ -125,9 +125,34 @@ done
 > **Idea clave.** La alta disponibilidad no la da el clúster por sí solo.
 > Hacen falta tres cosas a la vez: que la aplicación pida sesión replicada,
 > que lo que guarda en ella sea *serializable*, y que delante haya un
-> balanceador que mande al usuario a otro servidor. Aquí las tres se cumplen.
+> balanceador que mande al usuario a otro servidor. Aquí las tres se cumplen…
+> la tercera, a medias, como vas a ver ahora.
 
-Espera a que el Node Manager levante `servidor1` antes de seguir (unos 15
+### Y cuando el servidor vuelve, el contador se pierde
+
+Sigue recargando mientras el Node Manager levanta `servidor1` (medio minuto).
+En cuanto vuelve, **el contador empieza otra vez en 1**. La sesión no se ha
+borrado: sigue en `servidor2`. Se pierde porque la petición ha ido al
+servidor equivocado.
+
+La galleta `JSESSIONID` lleva escrito, al final, quién tiene la sesión:
+`!primario!secundario`. Mírala en las herramientas del navegador:
+
+| Momento | Final de la galleta | Qué significa |
+|---|---|---|
+| Los dos vivos | `!servidor1!servidor2` | La sesión está en los dos. Atienda quien atienda, la tiene. |
+| Muere `servidor1` | `!servidor2!NONE` | `servidor2` se queda de primario y no tiene a quién copiársela. |
+| Vuelve `servidor1`, vacío | `!servidor1!NONE` | Le llega una petición con «secundario: ninguno». No tiene la sesión ni sabe a quién pedírsela: crea una nueva. |
+
+(En la galleta no salen los nombres, sino un número por servidor.)
+
+El culpable es nuestro balanceador, que reparte a ciegas. Un *proxy* de
+WebLogic —el *plugin* de Oracle HTTP Server o de Apache— lee esa galleta y
+manda cada petición **a su primario**; con él, la petición habría ido a
+`servidor2` y el contador habría seguido. Es la tercera condición de la idea
+clave: no vale cualquier balanceador, tiene que entender de sesiones.
+
+Espera a que el Node Manager levante `servidor1` antes de seguir (unos 30
 segundos): `curl -s $S1/salud`.
 
 ---
@@ -194,6 +219,25 @@ Dos parámetros del pool, los dos **dinámicos**:
 |---|---|---|
 | **Timeout de Conexión Inactiva** (*Inactive Connection Timeout*) | `20` | Una conexión reservada que lleva 20 s sin usarse se le quita a quien la tenga y vuelve al pool. |
 | **Tipo de Perfil** (*Profile Type*) | `0x10` | Registra las fugas de conexión. |
+
+El Tipo de Perfil no tiene que ver con los logs: es una **máscara de bits**
+que dice qué diagnósticos recoge el pool sobre el uso de sus conexiones. Se
+suman los que se quieran; por defecto no recoge ninguno, porque cuesta.
+
+| Perfil | Hexadecimal | Decimal |
+|---|---|---|
+| Ninguno (por defecto) | `0x000` | 0 |
+| Uso de conexiones | `0x004` | 4 |
+| Espera de reserva | `0x008` | 8 |
+| **Fuga de conexiones** | **`0x010`** | **16** |
+| Fallo de reserva | `0x020` | 32 |
+| Entrada en caché de sentencias | `0x040` | 64 |
+| Uso de sentencias | `0x080` | 128 |
+| Último uso de la conexión | `0x100` | 256 |
+| Uso multihilo | `0x200` | 512 |
+| Uso de `unwrap` | `0x400` | 1024 |
+| Fuga en transacción local | `0x800` | 2048 |
+| Todos | `0xFFF` | 4095 |
 
 En la consola, **Editar Árbol** → Servicios → Orígenes de datos → `cursoDS`:
 
@@ -463,6 +507,47 @@ curl -s "$S1/averias?tipo=liberar" > /dev/null
 > y recolecta cuando le hace falta. La fuga se reconoce por la **tendencia**:
 > el suelo al que baja `O` después de cada recolección completa va subiendo
 > hora tras hora. Por eso se diagnostica con gráficas, no con una foto.
+
+### Demostración del formador: llenar el heap de verdad
+
+**No lo hagas en tu entorno**: lo hace el formador en el suyo, que arranca
+`servidor1` con tres opciones más (Servidor → Inicio del servidor →
+Argumentos):
+
+```
+-XX:+HeapDumpOnOutOfMemoryError                      al quedarse sin heap, vuelca la memoria a un fichero
+-XX:HeapDumpPath=/u01/oracle/user_projects/volcados  dónde lo deja
+-XX:+ExitOnOutOfMemoryError                          y después termina el proceso
+```
+
+La última es la que importa en producción. Sin ella el servidor **no muere**:
+se queda vivo, sin memoria y sin atender, y nadie lo reinicia porque el
+proceso sigue ahí. Con ella muere y el Node Manager lo levanta limpio.
+
+En una pestaña, el recolector cada dos segundos; en otra, 50 MB cada vez:
+
+```
+/u01/jdk/bin/jstat -gcutil $P 2000
+for i in 1 2 3 4 5; do curl -s --max-time 60 -o /dev/null -w "$i %{http_code} %{time_total}s\n" "$S1/averias?tipo=memoria&mb=50"; done
+```
+
+Lo que se ve, con el heap de 512 MB:
+
+| Momento | Qué pasa |
+|---|---|
+| Peticiones 1 a 4 | Responden. `O` sube hasta el 99 %. |
+| Petición 5 | `FGC` se dispara (de 2 a 8 recolecciones completas seguidas que no liberan nada) y la petición no vuelve. |
+| `servidor1.out` | `BEA-310003 Free memory in the server is … bytes`, `java.lang.OutOfMemoryError: Java heap space`, `Dumping heap to …`, `Terminating due to java.lang.OutOfMemoryError`. |
+| Volcado | `java_pid<pid>.hprof`, unos 370 MB, escrito en menos de un segundo. |
+| `nodemanager.log` | `Server failed so attempting to restart (restart count = 1)`. |
+| 30 segundos después | `servidor1` en `RUNNING` con otro pid y el heap vacío. |
+
+Mientras tanto la aplicación sigue respondiendo por el balanceador gracias a
+`servidor2`, aunque alguna petición suelta falla en esos 30 segundos: las que
+le tocaban al servidor muerto.
+
+El `.hprof` se abre fuera, con Eclipse MAT, y ahí sí se ve **quién** retiene
+la memoria.
 
 ---
 

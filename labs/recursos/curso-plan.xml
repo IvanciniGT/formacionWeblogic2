@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Plan de despliegue de «curso» para ESTE entorno.
+
+  Un plan cambia valores de los descriptores del WAR sin abrir el WAR: el mismo
+  fichero que entregó desarrollo sirve en pruebas y en producción, y lo que
+  cambia de un entorno a otro vive aquí, en manos de quien administra.
+-->
+<deployment-plan xmlns="http://xmlns.oracle.com/weblogic/deployment-plan">
+  <application-name>curso</application-name>
+
+  <!-- Los valores de este entorno. Para otro entorno, otro plan con otros valores. -->
+  <variable-definition>
+    <variable>
+      <name>gestorDeAverias</name>
+      <value>lentasWM</value>
+    </variable>
+    <variable>
+      <name>grupoDeConsulta</name>
+      <value>Monitors</value>
+    </variable>
+  </variable-definition>
+
+  <!-- Dónde se aplica cada valor: qué descriptor y qué elemento dentro de él. -->
+  <module-override>
+    <module-name>curso.war</module-name>
+    <module-type>war</module-type>
+    <module-descriptor external="false">
+      <root-element>weblogic-web-app</root-element>
+      <uri>WEB-INF/weblogic.xml</uri>
+
+      <!-- AÑADE algo que el WAR no traía: el servlet de averías pasa a usar su propio gestor de trabajo. -->
+      <variable-assignment>
+        <name>gestorDeAverias</name>
+        <xpath>/weblogic-web-app/servlet-descriptor/[servlet-name="es.ivanosuna.curso.Averias"]/dispatch-policy</xpath>
+        <operation>add</operation>
+      </variable-assignment>
+
+      <!-- SUSTITUYE algo que el WAR sí traía: el grupo que recibe el rol «consulta-curso». -->
+      <variable-assignment>
+        <name>grupoDeConsulta</name>
+        <xpath>/weblogic-web-app/security-role-assignment/[role-name="consulta-curso"]/principal-name</xpath>
+        <operation>replace</operation>
+      </variable-assignment>
+    </module-descriptor>
+  </module-override>
+</deployment-plan>

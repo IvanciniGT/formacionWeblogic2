@@ -21,7 +21,9 @@ es y cómo se usa el laboratorio**.
 | Horario        | De 9:00 a 14:00 (el jueves 17, de 8:00 a 13:00)           |
 | Temario        | [notas/temario.md](notas/temario.md)                      |
 | Notas de clase | [notas/](notas/), un fichero por día                      |
+| Manual del curso | [notas/manual-del-curso.md](notas/manual-del-curso.md): lo de los días 1 a 4, ordenado por temas, en Markdown y PDF |
 | Aplicaciones   | [proyectos/](proyectos/)                                  |
+| Certificación  | [certificacion/](certificacion/): manual 1Z0-136, dos simulacros y su solucionario, en Markdown y PDF |
 
 **No tienes que instalar nada en tu portátil.** El laboratorio está en un
 clúster de Kubernetes y se usa desde el navegador: un terminal web para cada
